@@ -243,13 +243,18 @@ async function caricaAvatar(url) {
   scena.add(modello.scene);
   vrm = modello;
 
+  // Gli occhi seguono la telecamera: il viso sembra vivo.
+  if (modello.lookAt) modello.lookAt.target = camera;
+
   const braccio = modello.meta && modello.meta.metaVersion === '0' ? -1.3 : 1.3;
   ossa = {};
   basiOssa = {};
   const nomiOssa = [
     'hips', 'spine', 'chest', 'neck', 'head',
+    'leftShoulder', 'rightShoulder',
     'leftUpperArm', 'rightUpperArm', 'leftLowerArm', 'rightLowerArm',
   ];
+  rotCorrenti = {};
   for (const nome of nomiOssa) {
     ossa[nome] = modello.humanoid.getNormalizedBoneNode(nome) || null;
   }
@@ -379,59 +384,118 @@ function aggiornaBocca(dt, tempo) {
   espressione('happy', felice);
   espressione('surprised', sorpresa);
 
-  // Sbattito di ciglia.
-  const ciclo = 3.8 + Math.sin(tempo * 0.7) * 0.8;
-  const fase = tempo % ciclo;
-  const chiusura = fase < 0.15 ? Math.sin((fase / 0.15) * Math.PI) : 0;
-  espressione('blink', chiusura);
+  aggiornaBattito(tempo);
 }
 
 let gesto = 0;
+let rotCorrenti = {};
+let prossimoBattito = 1.5;
+let inizioBattito = -1;
 
-// Ruota un osso partendo dalla posa di base, così le braccia non si alzano.
-function ruota(nome, x, y, z) {
+// Sbattito di ciglia con pause diverse, così non sembra un orologio.
+function aggiornaBattito(tempo) {
+  if (tempo >= prossimoBattito) {
+    inizioBattito = tempo;
+    prossimoBattito = tempo + 2 + Math.random() * 4.5;
+  }
+  const durata = 0.13;
+  const fase = tempo - inizioBattito;
+  const chiusura = fase >= 0 && fase < durata ? Math.sin((fase / durata) * Math.PI) : 0;
+  espressione('blink', chiusura);
+}
+
+// Movimento morbido e non ripetitivo: somma di onde con fasi diverse.
+function onde(tempo, seme) {
+  return (
+    Math.sin(tempo * 0.63 + seme) * 0.55 +
+    Math.sin(tempo * 1.27 + seme * 1.7) * 0.3 +
+    Math.sin(tempo * 2.11 + seme * 2.9) * 0.15
+  );
+}
+
+// Ruota un osso partendo dalla posa di base, con una piccola inerzia:
+// non si passa di colpo da una posa all'altra.
+function ruota(nome, x, y, z, dt, velocita = 6) {
   const osso = ossa[nome];
   const base = basiOssa[nome];
   if (!osso || !base) return;
-  osso.rotation.set(base.x + x, base.y + y, base.z + z);
+  const corrente = rotCorrenti[nome] || (rotCorrenti[nome] = { x: 0, y: 0, z: 0 });
+  const k = Math.min(1, dt * velocita);
+  corrente.x += (x - corrente.x) * k;
+  corrente.y += (y - corrente.y) * k;
+  corrente.z += (z - corrente.z) * k;
+  osso.rotation.set(base.x + corrente.x, base.y + corrente.y, base.z + corrente.z);
 }
 
 function aggiornaCorpo(dt, tempo) {
   if (!vrm) return;
 
-  // "gesto" va da 0 (fermo) a 1 (mentre parla), con una transizione morbida.
+  // "gesto" va da 0 (fermo) a 1 (mentre parla).
   const bersaglio = statoVoce.attivo ? 1 : 0;
-  gesto += (bersaglio - gesto) * Math.min(1, dt * 2.4);
+  gesto += (bersaglio - gesto) * Math.min(1, dt * 1.8);
 
-  // Respiro e spostamento del peso.
-  ruota('chest', Math.sin(tempo * 1.7) * 0.022, 0, Math.sin(tempo * 0.7) * 0.012);
-  ruota('spine', Math.sin(tempo * 0.9) * 0.015, Math.sin(tempo * 0.5) * 0.03, Math.sin(tempo * 0.7) * 0.018);
-  ruota('hips', 0, Math.sin(tempo * 0.35) * 0.03, Math.sin(tempo * 0.6) * 0.015);
-  ruota('neck', Math.sin(tempo * 0.8 + 0.6) * 0.02, Math.sin(tempo * 0.4) * 0.04, Math.sin(tempo * 0.5 + 0.6) * 0.02);
+  // Le braccia seguono il volume della voce: il gesto non è sempre uguale.
+  const enfasi = gesto * (0.45 + bocca * 0.95);
 
-  // Testa: si muove di più quando parla.
+  const respiro = Math.sin(tempo * 1.25);
+  const lento = onde(tempo, 0.4);
+  const lento2 = onde(tempo * 0.85, 2.3);
+  const micro = onde(tempo * 1.6, 5.1);
+
+  // Bacino e schiena: il peso si sposta piano.
+  ruota('hips', 0, lento * 0.05, lento2 * 0.02, dt, 3);
+  ruota('spine', respiro * 0.012 + micro * 0.008, lento * 0.045, lento2 * 0.02, dt, 4);
+  ruota('chest', respiro * 0.02 + micro * 0.008, lento * 0.025, lento2 * 0.012, dt, 5);
+
+  // Spalle: si alzano un poco mentre parla.
+  ruota('leftShoulder', 0, 0, -enfasi * 0.05, dt, 6);
+  ruota('rightShoulder', 0, 0, enfasi * 0.05, dt, 6);
+
+  // Collo e testa: sguardo che vaga e piccoli cenni sulle sillabe.
+  ruota(
+    'neck',
+    respiro * 0.012,
+    onde(tempo * 0.6, 1.4) * 0.05,
+    onde(tempo * 0.4, 3.1) * 0.025,
+    dt,
+    5,
+  );
   ruota(
     'head',
-    gesto * (0.02 + 0.05 * Math.sin(tempo * 2.9)) + Math.sin(tempo * 0.75 + 1.2) * 0.03,
-    gesto * 0.08 * Math.sin(tempo * 1.3) + Math.sin(tempo * 0.45) * 0.08,
-    Math.sin(tempo * 0.5) * 0.02,
+    onde(tempo * 0.5, 6.2) * 0.035 +
+      enfasi * (0.015 + 0.05 * Math.max(0, Math.sin(tempo * 3.3))),
+    onde(tempo * 0.38, 1.9) * 0.12 + enfasi * 0.06 * onde(tempo * 0.9, 4.4),
+    onde(tempo * 0.44, 2.7) * 0.05,
+    dt,
+    6,
   );
 
-  // Braccia: piccoli gesti mentre parla.
+  // Braccia: gesti piccoli e irregolari.
   ruota(
     'leftUpperArm',
-    gesto * (0.1 + 0.08 * Math.sin(tempo * 2.1)),
+    0.03 + enfasi * (0.07 + 0.09 * Math.max(0, onde(tempo * 1.1, 0.9))) + micro * 0.02,
     0,
-    gesto * 0.04 * Math.sin(tempo * 1.7),
+    enfasi * 0.05 * onde(tempo * 0.8, 3.6),
+    dt,
+    5,
   );
   ruota(
     'rightUpperArm',
-    gesto * (0.1 + 0.08 * Math.sin(tempo * 2.1 + 1.4)),
+    0.03 + enfasi * (0.07 + 0.09 * Math.max(0, onde(tempo * 1.1 + 1.7, 2.2))) + micro * 0.02,
     0,
-    -gesto * 0.04 * Math.sin(tempo * 1.7 + 0.8),
+    -enfasi * 0.05 * onde(tempo * 0.8, 4.9),
+    dt,
+    5,
   );
-  ruota('leftLowerArm', gesto * (0.14 + 0.1 * Math.sin(tempo * 2.4 + 0.5)), 0, 0);
-  ruota('rightLowerArm', gesto * (0.14 + 0.1 * Math.sin(tempo * 2.4 + 2.1)), 0, 0);
+  ruota('leftLowerArm', 0.06 + enfasi * (0.1 + 0.1 * Math.max(0, onde(tempo * 1.3, 1.2))), 0, 0, dt, 6);
+  ruota(
+    'rightLowerArm',
+    0.06 + enfasi * (0.1 + 0.1 * Math.max(0, onde(tempo * 1.3 + 1.1, 3.3))),
+    0,
+    0,
+    dt,
+    6,
+  );
 }
 
 renderer.setAnimationLoop(() => {

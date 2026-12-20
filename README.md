@@ -25,7 +25,8 @@ Pages così com'è.
 - Avatar personale: carica un tuo `.vrm` dalle impostazioni. Resta salvato sul
   dispositivo (IndexedDB).
 - Fondale nero (predefinito) e animazioni: respiro, testa, braccia e gesti
-  mentre parla, oltre a bocca, sguardo ed espressioni.
+  mentre parla, oltre a bocca, sguardo ed espressioni. I movimenti hanno inerzia
+  e non si ripetono uguali; gli occhi seguono la telecamera.
 - Responsive: cellulare e desktop.
 
 ## Avvio locale
