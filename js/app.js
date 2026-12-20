@@ -107,6 +107,7 @@ caricatore.register((parser) => new VRMLoaderPlugin(parser));
 
 let vrm = null;
 let ossa = {};
+let basiOssa = {};
 let urlAvatarLocale = null;
 
 function espressione(nome, valore) {
@@ -145,11 +146,19 @@ async function caricaAvatar(url) {
 
   const braccio = modello.meta && modello.meta.metaVersion === '0' ? -1.3 : 1.3;
   ossa = {};
-  for (const nome of ['head', 'neck', 'spine', 'leftUpperArm', 'rightUpperArm']) {
+  basiOssa = {};
+  const nomiOssa = [
+    'hips', 'spine', 'chest', 'neck', 'head',
+    'leftUpperArm', 'rightUpperArm', 'leftLowerArm', 'rightLowerArm',
+  ];
+  for (const nome of nomiOssa) {
     ossa[nome] = modello.humanoid.getNormalizedBoneNode(nome) || null;
   }
   if (ossa.leftUpperArm) ossa.leftUpperArm.rotation.z = -braccio;
   if (ossa.rightUpperArm) ossa.rightUpperArm.rotation.z = braccio;
+  for (const nome of nomiOssa) {
+    if (ossa[nome]) basiOssa[nome] = ossa[nome].rotation.clone();
+  }
 
   inquadra(modello);
 }
@@ -278,21 +287,59 @@ function aggiornaBocca(dt, tempo) {
   espressione('blink', chiusura);
 }
 
-function aggiornaCorpo(tempo) {
+let gesto = 0;
+
+// Ruota un osso partendo dalla posa di base, così le braccia non si alzano.
+function ruota(nome, x, y, z) {
+  const osso = ossa[nome];
+  const base = basiOssa[nome];
+  if (!osso || !base) return;
+  osso.rotation.set(base.x + x, base.y + y, base.z + z);
+}
+
+function aggiornaCorpo(dt, tempo) {
   if (!vrm) return;
-  if (ossa.spine) ossa.spine.rotation.z = Math.sin(tempo * 0.7) * 0.02;
-  if (ossa.neck) ossa.neck.rotation.z = Math.sin(tempo * 0.5 + 0.6) * 0.025;
-  if (ossa.head) {
-    ossa.head.rotation.y = Math.sin(tempo * 0.45) * 0.08;
-    ossa.head.rotation.x = Math.sin(tempo * 0.75 + 1.2) * 0.03;
-  }
+
+  // "gesto" va da 0 (fermo) a 1 (mentre parla), con una transizione morbida.
+  const bersaglio = statoVoce.attivo ? 1 : 0;
+  gesto += (bersaglio - gesto) * Math.min(1, dt * 2.4);
+
+  // Respiro e spostamento del peso.
+  ruota('chest', Math.sin(tempo * 1.7) * 0.022, 0, Math.sin(tempo * 0.7) * 0.012);
+  ruota('spine', Math.sin(tempo * 0.9) * 0.015, Math.sin(tempo * 0.5) * 0.03, Math.sin(tempo * 0.7) * 0.018);
+  ruota('hips', 0, Math.sin(tempo * 0.35) * 0.03, Math.sin(tempo * 0.6) * 0.015);
+  ruota('neck', Math.sin(tempo * 0.8 + 0.6) * 0.02, Math.sin(tempo * 0.4) * 0.04, Math.sin(tempo * 0.5 + 0.6) * 0.02);
+
+  // Testa: si muove di più quando parla.
+  ruota(
+    'head',
+    gesto * (0.02 + 0.05 * Math.sin(tempo * 2.9)) + Math.sin(tempo * 0.75 + 1.2) * 0.03,
+    gesto * 0.08 * Math.sin(tempo * 1.3) + Math.sin(tempo * 0.45) * 0.08,
+    Math.sin(tempo * 0.5) * 0.02,
+  );
+
+  // Braccia: piccoli gesti mentre parla.
+  ruota(
+    'leftUpperArm',
+    gesto * (0.1 + 0.08 * Math.sin(tempo * 2.1)),
+    0,
+    gesto * 0.04 * Math.sin(tempo * 1.7),
+  );
+  ruota(
+    'rightUpperArm',
+    gesto * (0.1 + 0.08 * Math.sin(tempo * 2.1 + 1.4)),
+    0,
+    -gesto * 0.04 * Math.sin(tempo * 1.7 + 0.8),
+  );
+  ruota('leftLowerArm', gesto * (0.14 + 0.1 * Math.sin(tempo * 2.4 + 0.5)), 0, 0);
+  ruota('rightLowerArm', gesto * (0.14 + 0.1 * Math.sin(tempo * 2.4 + 2.1)), 0, 0);
 }
 
 renderer.setAnimationLoop(() => {
   const dt = Math.min(orologio.getDelta(), 0.05);
   const tempo = orologio.elapsedTime;
   aggiornaBocca(dt, tempo);
-  aggiornaCorpo(tempo);
+  aggiornaCorpo(dt, tempo);
   if (vrm) vrm.update(dt);
   controlli.update();
   renderer.render(scena, camera);
@@ -619,8 +666,15 @@ document.getElementById('modulo-impostazioni').addEventListener('submit', (event
 campoFileVrm.addEventListener('change', async () => {
   const file = campoFileVrm.files && campoFileVrm.files[0];
   if (!file) return;
-  notaVrm.textContent = `Carico ${file.name}…`;
+  notaVrm.textContent = `Controllo ${file.name}…`;
   try {
+    // Un VRM è un file glTF binario: i primi 4 byte sono "glTF".
+    const intestazione = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+    const firma = String.fromCharCode(...intestazione);
+    if (firma !== 'glTF') {
+      throw new Error('firma glTF mancante');
+    }
+
     const blob = file.slice(0, file.size, 'application/octet-stream');
     await salvaAvatarSalvato(blob);
     if (urlAvatarLocale) URL.revokeObjectURL(urlAvatarLocale);

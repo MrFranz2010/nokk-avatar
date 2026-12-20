@@ -19,8 +19,8 @@ window.NOKK_CONFIG = {
   // Inquadratura: 'mezzo-busto' (dalla testa alla vita) o 'figura-intera'.
   inquadratura: 'mezzo-busto',
 
-  // Fondale: aurora, notte, tramonto, chiaro (vedi css/style.css).
-  fondale: 'aurora',
+  // Fondale: nero, aurora, notte, tramonto, chiaro (vedi css/style.css).
+  fondale: 'nero',
 
   // Voce del browser (sintesi vocale, nessuna chiave esterna).
   voce: {

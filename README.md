@@ -21,6 +21,8 @@ Pages così com'è.
 - **Fai parlare NOKK**: frase di prova, per vedere il lipsync anche senza server.
 - Avatar personale: carica un tuo `.vrm` dalle impostazioni. Resta salvato sul
   dispositivo (IndexedDB).
+- Fondale nero (predefinito) e animazioni: respiro, testa, braccia e gesti
+  mentre parla, oltre a bocca, sguardo ed espressioni.
 - Responsive: cellulare e desktop.
 
 ## Avvio locale
@@ -77,7 +79,7 @@ Tutto in `js/config.js`:
 | `personalita` | Testo mandato a NOKK come messaggio `system`. |
 | `avatar` | Percorso del file `.vrm` predefinito. |
 | `inquadratura` | `mezzo-busto` (dalla testa alla vita) o `figura-intera`. |
-| `fondale` | `aurora`, `notte`, `tramonto` o `chiaro`. |
+| `fondale` | `nero` (predefinito), `aurora`, `notte`, `tramonto` o `chiaro`. |
 | `voce` | Lingua, velocità e tonalità della sintesi vocale. |
 | `fraseDemo` | Frase del pulsante "Fai parlare NOKK". |
 
@@ -101,6 +103,9 @@ personaggi protetti da copyright: ognuno carica il proprio file.
 Il file resta sul tuo dispositivo: non viene caricato su nessun server. Funzionano
 sia VRM 0.x sia VRM 1.0.
 
+Su iPad il campo non ha un filtro di estensione: scegli il file da **File** o
+**iCloud Drive**. Se un file non è un VRM, il sito lo dice e non lo salva.
+
 L'inquadratura predefinita è a mezzo busto (dalla testa alla vita). Per la figura
 intera cambia `inquadratura` in `js/config.js`.
 
@@ -118,10 +123,14 @@ Il file `.nojekyll` evita l'elaborazione di Jekyll.
 ## Verificato
 
 - Avatar visibile, trascinamento e zoom funzionanti.
-- Bocca in movimento durante la frase di prova (fotogrammi diversi).
+- Fondale nero, senza bordi tra scena e pagina.
+- Bocca, testa e braccia in movimento durante la frase di prova (fotogrammi
+  diversi).
+- Caricamento di un file `.vrm` dal pannello: l'avatar cambia e resta salvato dopo
+  il ricaricamento. Un file che non è un VRM viene rifiutato.
 - Pannello impostazioni che si apre e si chiude.
 - Nessun errore in console al caricamento.
-- Layout desktop (1024×692) e cellulare (390×844).
+- Layout desktop (1024×692), tablet (820×1180) e cellulare (390×844).
 - Il flusso chat è stato provato con un server NOKK simulato locale (POST chat,
   attesa del job, risposta nel fumetto). Non è stato provato con un server NOKK reale.
 

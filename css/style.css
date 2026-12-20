@@ -25,7 +25,7 @@ html, body {
   height: 100%;
   overflow: hidden;
   color: var(--testo);
-  background: #120f22;
+  background: #000;
 }
 
 body::before {
@@ -40,6 +40,14 @@ body::before {
 }
 
 /* ── Fondali ─────────────────────────────────────────────────────────── */
+
+body.fondale-nero {
+  background: #000;
+}
+
+body.fondale-nero::before {
+  background: radial-gradient(55% 45% at 50% 32%, rgba(120, 90, 255, 0.1), transparent 72%);
+}
 
 body.fondale-aurora {
   background: linear-gradient(160deg, #1a1140 0%, #35226b 42%, #0f2749 100%);
