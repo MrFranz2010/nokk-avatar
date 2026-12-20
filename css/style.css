@@ -130,6 +130,45 @@ body.fondale-chiaro::before {
   box-shadow: 0 0 10px #67e8b4;
 }
 
+/* ── Scelta dell'inquadratura ────────────────────────────────────────── */
+
+.viste {
+  position: fixed;
+  z-index: 4;
+  top: calc(62px + env(safe-area-inset-top, 0px));
+  left: 18px;
+  display: flex;
+  gap: 4px;
+  max-width: calc(100vw - 36px);
+  padding: 5px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border: 1px solid var(--bordo);
+  border-radius: 999px;
+  background: var(--vetro);
+  backdrop-filter: blur(10px);
+  box-shadow: var(--ombra);
+}
+
+.viste::-webkit-scrollbar { display: none; }
+
+.viste button {
+  flex: 0 0 auto;
+  padding: 7px 13px;
+  font-size: 0.76rem;
+  white-space: nowrap;
+  color: var(--testo-tenue);
+  background: transparent;
+}
+
+.viste button:hover { color: var(--testo); background: rgba(255, 255, 255, 0.08); }
+
+.viste button.attivo {
+  color: #fff;
+  font-weight: 600;
+  background: linear-gradient(140deg, var(--accento), var(--accento-scuro));
+}
+
 button {
   font: inherit;
   color: inherit;
@@ -377,6 +416,8 @@ dialog hr {
   #invia { padding: 11px 16px; }
   .stato { bottom: calc(104px + env(safe-area-inset-bottom, 0px)); }
   .aiuto { display: none; }
+  .viste { top: calc(56px + env(safe-area-inset-top, 0px)); left: 10px; max-width: calc(100vw - 20px); }
+  .viste button { padding: 6px 11px; font-size: 0.72rem; }
   .riga-demo { justify-content: center; }
   .fumetto { bottom: calc(138px + env(safe-area-inset-bottom, 0px)); }
 }

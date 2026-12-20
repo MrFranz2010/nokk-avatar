@@ -11,7 +11,10 @@ Pages così com'è.
 
 - Avatar **VRM** disegnato con [three.js](https://threejs.org) e
   [@pixiv/three-vrm](https://github.com/pixiv/three-vrm) da CDN.
-- Trascina per ruotare, rotellina (o pizzico) per lo zoom.
+- Trascina per ruotare, rotellina o pizzico per lo zoom, tasto destro o due dita
+  per spostare la telecamera.
+- Quattro inquadrature con un clic: **Testa**, **Testa e spalle**, **Mezzo busto**,
+  **Figura intera**. Dopo puoi spostare e zoomare come vuoi.
 - Pannello **Impostazioni** con indirizzo del server NOKK e chiave API, salvati in
   `localStorage`.
 - Chat con NOKK: scrivi, oppure **tieni premuto il microfono** e parla in italiano
@@ -106,8 +109,9 @@ sia VRM 0.x sia VRM 1.0.
 Su iPad il campo non ha un filtro di estensione: scegli il file da **File** o
 **iCloud Drive**. Se un file non è un VRM, il sito lo dice e non lo salva.
 
-L'inquadratura predefinita è a mezzo busto (dalla testa alla vita). Per la figura
-intera cambia `inquadratura` in `js/config.js`.
+L'inquadratura iniziale è a mezzo busto (dalla testa alla vita). Per partire dalla
+figura intera cambia `inquadratura` in `js/config.js`. Gli altri pulsanti della
+pagina funzionano con qualsiasi avatar.
 
 ## GitHub Pages
 

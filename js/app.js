@@ -75,14 +75,25 @@ scena.add(luceRiempimento);
 
 const controlli = new OrbitControls(camera, renderer.domElement);
 controlli.target.set(0, 1.3, 0);
-controlli.enablePan = false;
+controlli.enablePan = true;
+controlli.screenSpacePanning = true;
+controlli.panSpeed = 0.9;
 controlli.enableDamping = true;
 controlli.dampingFactor = 0.08;
-controlli.minDistance = 0.6;
-controlli.maxDistance = 6;
-controlli.minPolarAngle = 0.45;
-controlli.maxPolarAngle = 2.15;
+controlli.minDistance = 0.25;
+controlli.maxDistance = 8;
+controlli.minPolarAngle = 0.2;
+controlli.maxPolarAngle = 2.6;
 controlli.rotateSpeed = 0.7;
+controlli.mouseButtons = {
+  LEFT: THREE.MOUSE.ROTATE,
+  MIDDLE: THREE.MOUSE.DOLLY,
+  RIGHT: THREE.MOUSE.PAN,
+};
+controlli.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
+controlli.addEventListener('start', () => {
+  transizione = null;
+});
 controlli.update();
 
 function adattaDimensioni() {
@@ -109,6 +120,19 @@ let vrm = null;
 let ossa = {};
 let basiOssa = {};
 let urlAvatarLocale = null;
+let scalaAvatar = 1;
+let transizione = null;
+let vistaAttuale = 'busto';
+
+const pulsantiVista = document.querySelectorAll('[data-vista]');
+
+function aggiornaPulsantiVista() {
+  pulsantiVista.forEach((pulsante) => {
+    const attivo = pulsante.dataset.vista === vistaAttuale;
+    pulsante.classList.toggle('attivo', attivo);
+    pulsante.setAttribute('aria-pressed', attivo ? 'true' : 'false');
+  });
+}
 
 function espressione(nome, valore) {
   const gestore = vrm && vrm.expressionManager;
@@ -117,18 +141,93 @@ function espressione(nome, valore) {
   gestore.setValue(nome, Math.max(0, Math.min(1, valore)));
 }
 
+function puntoOsso(nome, altezzaPredefinita) {
+  const osso = ossa[nome];
+  const punto = new THREE.Vector3(0, altezzaPredefinita, 0);
+  if (osso) osso.getWorldPosition(punto);
+  return punto;
+}
+
+// Restituisce il punto da guardare e la distanza per ogni inquadratura.
+function calcolaVista(nome) {
+  const testa = puntoOsso('head', 1.5);
+  const scala = scalaAvatar;
+
+  if (nome === 'testa') {
+    return {
+      bersaglio: new THREE.Vector3(testa.x, testa.y + 0.04 * scala, testa.z),
+      distanza: 0.72 * scala,
+    };
+  }
+  if (nome === 'spalle') {
+    return {
+      bersaglio: new THREE.Vector3(testa.x, testa.y - 0.1 * scala, testa.z),
+      distanza: 1.22 * scala,
+    };
+  }
+  if (nome === 'figura') {
+    return {
+      bersaglio: new THREE.Vector3(0, testa.y * 0.56, 0),
+      distanza: testa.y * 2.45,
+    };
+  }
+  return {
+    bersaglio: new THREE.Vector3(0, testa.y * 0.72, 0),
+    distanza: testa.y * 1.65,
+  };
+}
+
+function cameraVerso(vista) {
+  return vista.bersaglio.clone().add(new THREE.Vector3(0, 0, vista.distanza));
+}
+
 function inquadra(modello) {
   const testa = modello.humanoid.getNormalizedBoneNode('head');
   const punto = new THREE.Vector3();
   if (testa) testa.getWorldPosition(punto);
   const altezzaTesta = punto.y || 1.5;
-  const intera = CONFIG.inquadratura === 'figura-intera';
-  camera.position.set(0, altezzaTesta * (intera ? 0.95 : 0.92), altezzaTesta * (intera ? 2.45 : 1.65));
-  controlli.target.set(0, altezzaTesta * (intera ? 0.56 : 0.72), 0);
-  controlli.minDistance = altezzaTesta * 0.4;
+  scalaAvatar = altezzaTesta / 1.55;
+
+  vistaAttuale = CONFIG.inquadratura === 'figura-intera' ? 'figura' : 'busto';
+  const vista = calcolaVista(vistaAttuale);
+  camera.position.copy(cameraVerso(vista));
+  controlli.target.copy(vista.bersaglio);
+  controlli.minDistance = 0.18 * scalaAvatar;
   controlli.maxDistance = altezzaTesta * 4;
   controlli.update();
+  aggiornaPulsantiVista();
 }
+
+// Passa a un'inquadratura con un movimento morbido.
+function animaVista(nome) {
+  if (!vrm) return;
+  const vista = calcolaVista(nome);
+  const posizione = cameraVerso(vista);
+  transizione = {
+    inizio: performance.now(),
+    durata: 480,
+    daPosizione: camera.position.clone(),
+    aPosizione: posizione,
+    daBersaglio: controlli.target.clone(),
+    aBersaglio: vista.bersaglio,
+  };
+  vistaAttuale = nome;
+  controlli.minDistance = Math.min(vista.distanza * 0.3, controlli.minDistance);
+  aggiornaPulsantiVista();
+}
+
+function aggiornaTransizione() {
+  if (!transizione) return;
+  const t = Math.min(1, (performance.now() - transizione.inizio) / transizione.durata);
+  const k = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+  camera.position.lerpVectors(transizione.daPosizione, transizione.aPosizione, k);
+  controlli.target.lerpVectors(transizione.daBersaglio, transizione.aBersaglio, k);
+  if (t >= 1) transizione = null;
+}
+
+pulsantiVista.forEach((pulsante) => {
+  pulsante.addEventListener('click', () => animaVista(pulsante.dataset.vista));
+});
 
 async function caricaAvatar(url) {
   const gltf = await caricatore.loadAsync(url);
@@ -341,6 +440,7 @@ renderer.setAnimationLoop(() => {
   aggiornaBocca(dt, tempo);
   aggiornaCorpo(dt, tempo);
   if (vrm) vrm.update(dt);
+  aggiornaTransizione();
   controlli.update();
   renderer.render(scena, camera);
 });
