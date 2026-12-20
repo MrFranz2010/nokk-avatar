@@ -86,6 +86,24 @@ Per cambiare il fondale a mano: `css/style.css`, classi `body.fondale-*`.
 Per usare un tuo avatar in modo permanente: sostituisci `assets/nokk.vrm`, oppure
 carica il file dalla pagina (resta sul dispositivo, non viene toccato il repository).
 
+## Il tuo avatar personale
+
+Puoi usare qualsiasi personaggio anime esportato in `.vrm` (per esempio da
+[VRoid Studio](https://vroid.com/studio), gratuito). Il sito non include avatar di
+personaggi protetti da copyright: ognuno carica il proprio file.
+
+1. Premi **Impostazioni**.
+2. In **Il tuo avatar (.vrm)** scegli il file.
+3. Il sito lo carica subito e lo salva nel browser (IndexedDB). Alla prossima
+   apertura lo ritrova.
+4. **Torna all'avatar predefinito** ripristina il file del repository.
+
+Il file resta sul tuo dispositivo: non viene caricato su nessun server. Funzionano
+sia VRM 0.x sia VRM 1.0.
+
+L'inquadratura predefinita è a mezzo busto (dalla testa alla vita). Per la figura
+intera cambia `inquadratura` in `js/config.js`.
+
 ## GitHub Pages
 
 Il sito è già pronto per GitHub Pages sul branch `main`:
