@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Avatar 3D VRM di NOKK: parla, muove la bocca e risponde con la voce del browser.">
+  <title>NOKK · Avatar 3D</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="css/style.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.179.1/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.179.1/examples/jsm/",
+        "@pixiv/three-vrm": "https://cdn.jsdelivr.net/npm/@pixiv/three-vrm@3.4.1/lib/three-vrm.module.min.js"
+      }
+    }
+  </script>
+</head>
+<body class="fondale-aurora">
+
+  <div id="scena" aria-hidden="true"></div>
+
+  <header class="barra">
+    <div class="marchio">
+      <span class="punto"></span>
+      <strong id="nome-avatar">NOKK</strong>
+      <span class="sottotitolo">avatar 3D</span>
+    </div>
+    <button type="button" class="pulsante-tondo" id="apri-impostazioni" aria-label="Apri le impostazioni">
+      <span aria-hidden="true">⚙</span> Impostazioni
+    </button>
+  </header>
+
+  <div class="fumetto" id="fumetto" hidden>
+    <p id="fumetto-testo"></p>
+  </div>
+
+  <div class="stato" id="stato" role="status" aria-live="polite"></div>
+
+  <footer class="comandi">
+    <form class="riga-chat" id="modulo-chat" autocomplete="off">
+      <input id="testo" name="testo" type="text" placeholder="Scrivi a NOKK…" aria-label="Messaggio per NOKK">
+      <button type="submit" id="invia">Invia</button>
+      <button type="button" id="microfono" class="pulsante-tondo" aria-label="Tieni premuto per parlare">
+        <span aria-hidden="true">🎙</span>
+      </button>
+    </form>
+    <div class="riga-demo">
+      <button type="button" id="demo">Fai parlare NOKK</button>
+      <span class="aiuto">Trascina per ruotare · rotellina o pizzico per lo zoom</span>
+    </div>
+  </footer>
+
+  <dialog id="impostazioni" aria-labelledby="titolo-impostazioni">
+    <h2 id="titolo-impostazioni">Impostazioni</h2>
+
+    <form id="modulo-impostazioni">
+      <label for="server">Indirizzo del server NOKK</label>
+      <input id="server" name="server" type="url" inputmode="url"
+             placeholder="https://nokk.example.com">
+      <p class="nota">Con una chiave API il client usa <code>/api/v1/chat</code>. Senza chiave usa <code>/api/chat</code>, comodo su un NOKK locale.</p>
+
+      <label for="chiave">Chiave API (facoltativa)</label>
+      <input id="chiave" name="chiave" type="password" autocomplete="off"
+             placeholder="nokk_...">
+      <p class="nota">Resta solo su questo dispositivo (localStorage).</p>
+
+      <hr>
+
+      <label for="file-vrm">Il tuo avatar (.vrm)</label>
+      <input id="file-vrm" type="file" accept=".vrm,model/gltf-binary">
+      <p class="nota" id="nota-vrm">Avatar predefinito.</p>
+      <button type="button" class="pulsante-secondario" id="rimuovi-vrm">Torna all'avatar predefinito</button>
+
+      <div class="azioni">
+        <button type="submit" id="salva">Salva</button>
+        <button type="button" class="pulsante-secondario" id="chiudi">Chiudi</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="js/config.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

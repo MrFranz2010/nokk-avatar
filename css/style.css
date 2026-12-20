@@ -1,0 +1,383 @@
+/* NOKK Avatar - interfaccia e fondali.
+ *
+ * Il fondale si sceglie in js/config.js (campo "fondale") oppure cambiando
+ * la classe del <body>: fondale-aurora, fondale-notte, fondale-tramonto,
+ * fondale-chiaro.
+ */
+
+:root {
+  color-scheme: dark;
+  --testo: #f6f4ff;
+  --testo-tenue: #c5c0e0;
+  --vetro: rgba(20, 16, 36, 0.58);
+  --bordo: rgba(255, 255, 255, 0.16);
+  --accento: #8b7dff;
+  --accento-scuro: #6c5ce7;
+  --ombra: 0 12px 34px rgba(6, 4, 18, 0.42);
+  --raggio: 16px;
+  font-family: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  color: var(--testo);
+  background: #120f22;
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  background:
+    radial-gradient(60% 45% at 50% 18%, rgba(255, 255, 255, 0.13), transparent 70%),
+    radial-gradient(50% 50% at 85% 90%, rgba(120, 90, 255, 0.22), transparent 70%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ── Fondali ─────────────────────────────────────────────────────────── */
+
+body.fondale-aurora {
+  background: linear-gradient(160deg, #1a1140 0%, #35226b 42%, #0f2749 100%);
+}
+
+body.fondale-notte {
+  background: linear-gradient(200deg, #070a1c 0%, #101a38 55%, #05070f 100%);
+}
+
+body.fondale-tramonto {
+  background: linear-gradient(170deg, #2b1236 0%, #7a2f4a 45%, #d97a52 100%);
+}
+
+body.fondale-chiaro {
+  background: linear-gradient(160deg, #e8ecf7 0%, #cdd7ee 55%, #b8c6e6 100%);
+  --testo: #1a1730;
+  --testo-tenue: #4d4a68;
+  --vetro: rgba(255, 255, 255, 0.72);
+  --bordo: rgba(30, 26, 60, 0.14);
+  --ombra: 0 12px 34px rgba(40, 40, 80, 0.16);
+}
+
+body.fondale-chiaro::before {
+  background:
+    radial-gradient(60% 45% at 50% 15%, rgba(255, 255, 255, 0.8), transparent 70%),
+    radial-gradient(50% 50% at 80% 90%, rgba(150, 170, 255, 0.4), transparent 70%);
+}
+
+/* ── Scena 3D ────────────────────────────────────────────────────────── */
+
+#scena {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+}
+
+#scena canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+/* ── Barra in alto ───────────────────────────────────────────────────── */
+
+.barra {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  pointer-events: none;
+}
+
+.barra > * { pointer-events: auto; }
+
+.marchio {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 14px;
+  border: 1px solid var(--bordo);
+  border-radius: 999px;
+  background: var(--vetro);
+  backdrop-filter: blur(10px);
+  box-shadow: var(--ombra);
+}
+
+.marchio strong { font-size: 1rem; letter-spacing: 0.06em; }
+.sottotitolo { font-size: 0.72rem; color: var(--testo-tenue); letter-spacing: 0.1em; text-transform: uppercase; }
+
+.punto {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #67e8b4;
+  box-shadow: 0 0 10px #67e8b4;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border: none;
+  border-radius: 999px;
+  transition: transform 0.12s ease, filter 0.12s ease, background 0.12s ease;
+}
+
+button:active { transform: scale(0.97); }
+
+.pulsante-tondo {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 16px;
+  font-size: 0.9rem;
+  border: 1px solid var(--bordo);
+  background: var(--vetro);
+  backdrop-filter: blur(10px);
+  box-shadow: var(--ombra);
+}
+
+.pulsante-tondo:hover { filter: brightness(1.15); }
+
+.pulsante-secondario {
+  padding: 10px 16px;
+  font-size: 0.88rem;
+  border: 1px solid var(--bordo);
+  background: transparent;
+}
+
+#invia,
+#demo,
+#salva {
+  padding: 12px 22px;
+  font-weight: 600;
+  color: #fff;
+  background: linear-gradient(140deg, var(--accento), var(--accento-scuro));
+  box-shadow: 0 8px 22px rgba(108, 92, 231, 0.35);
+}
+
+#invia:hover,
+#demo:hover,
+#salva:hover { filter: brightness(1.1); }
+
+/* ── Fumetto ─────────────────────────────────────────────────────────── */
+
+.fumetto {
+  position: fixed;
+  z-index: 4;
+  left: 50%;
+  bottom: calc(150px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  width: min(680px, calc(100vw - 32px));
+  padding: 16px 20px;
+  border: 1px solid var(--bordo);
+  border-radius: 22px 22px 22px 6px;
+  background: var(--vetro);
+  backdrop-filter: blur(14px);
+  box-shadow: var(--ombra);
+  animation: comparsa 0.22s ease-out;
+}
+
+.fumetto p {
+  margin: 0;
+  font-size: clamp(0.95rem, 0.6vw + 0.85rem, 1.15rem);
+  line-height: 1.45;
+}
+
+@keyframes comparsa {
+  from { opacity: 0; transform: translate(-50%, -6px); }
+  to   { opacity: 1; transform: translate(-50%, 0); }
+}
+
+/* ── Stato ───────────────────────────────────────────────────────────── */
+
+.stato {
+  position: fixed;
+  z-index: 4;
+  left: 50%;
+  bottom: calc(112px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  width: min(680px, calc(100vw - 32px));
+  font-size: 0.85rem;
+  text-align: center;
+  color: var(--testo-tenue);
+  pointer-events: none;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.4);
+}
+
+.stato.errore { color: #ffb4b4; }
+.stato:empty { display: none; }
+
+/* ── Comandi in basso ────────────────────────────────────────────────── */
+
+.comandi {
+  position: fixed;
+  z-index: 5;
+  left: 50%;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  width: min(760px, calc(100vw - 20px));
+  display: grid;
+  gap: 8px;
+}
+
+.riga-chat {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--bordo);
+  border-radius: 999px;
+  background: var(--vetro);
+  backdrop-filter: blur(14px);
+  box-shadow: var(--ombra);
+}
+
+#testo {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 14px;
+  font: inherit;
+  font-size: 1rem;
+  color: inherit;
+  background: transparent;
+  border: none;
+  outline: none;
+}
+
+#testo::placeholder { color: var(--testo-tenue); }
+
+#microfono {
+  padding: 10px 14px;
+  font-size: 1.05rem;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#microfono.attivo {
+  background: linear-gradient(140deg, #ff7a9c, #e0396b);
+  box-shadow: 0 0 0 4px rgba(224, 57, 107, 0.28);
+}
+
+#microfono:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.riga-demo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 6px;
+}
+
+#demo { padding: 10px 18px; font-size: 0.88rem; }
+
+.aiuto {
+  font-size: 0.76rem;
+  color: var(--testo-tenue);
+  text-align: right;
+}
+
+/* ── Pannello impostazioni ───────────────────────────────────────────── */
+
+dialog#impostazioni {
+  width: min(520px, calc(100vw - 24px));
+  padding: 22px;
+  color: var(--testo);
+  border: 1px solid var(--bordo);
+  border-radius: 22px;
+  background: rgba(22, 18, 40, 0.94);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+}
+
+body.fondale-chiaro dialog#impostazioni { background: rgba(255, 255, 255, 0.96); }
+
+dialog#impostazioni::backdrop { background: rgba(6, 4, 16, 0.55); backdrop-filter: blur(3px); }
+
+dialog h2 { margin: 0 0 16px; font-size: 1.15rem; }
+
+dialog label {
+  display: block;
+  margin: 14px 0 6px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--testo-tenue);
+}
+
+dialog input {
+  width: 100%;
+  padding: 11px 13px;
+  font: inherit;
+  font-size: 0.95rem;
+  color: inherit;
+  border: 1px solid var(--bordo);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  outline: none;
+}
+
+body.fondale-chiaro dialog input { background: rgba(0, 0, 0, 0.04); }
+dialog input:focus { border-color: var(--accento); }
+
+dialog input[type="file"] { padding: 8px; font-size: 0.85rem; }
+
+.nota {
+  margin: 6px 0 0;
+  font-size: 0.76rem;
+  line-height: 1.4;
+  color: var(--testo-tenue);
+}
+
+.nota code {
+  padding: 1px 4px;
+  font-size: 0.74rem;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+dialog hr {
+  margin: 20px 0 4px;
+  border: none;
+  border-top: 1px solid var(--bordo);
+}
+
+.azioni {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 22px;
+}
+
+/* ── Cellulare ───────────────────────────────────────────────────────── */
+
+@media (max-width: 640px) {
+  .barra { padding: 10px 12px; }
+  .sottotitolo { display: none; }
+  .pulsante-tondo { padding: 9px 13px; font-size: 0.82rem; }
+  .comandi { width: calc(100vw - 16px); }
+  #testo { font-size: 16px; }
+  #invia { padding: 11px 16px; }
+  .stato { bottom: calc(104px + env(safe-area-inset-bottom, 0px)); }
+  .aiuto { display: none; }
+  .riga-demo { justify-content: center; }
+  .fumetto { bottom: calc(138px + env(safe-area-inset-bottom, 0px)); }
+}
+
+@media (max-height: 520px) {
+  .fumetto { bottom: calc(124px + env(safe-area-inset-bottom, 0px)); }
+  .riga-demo { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fumetto { animation: none; }
+}

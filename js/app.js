@@ -1,0 +1,692 @@
+/* NOKK Avatar - scena 3D, voce, chat con NOKK.
+ *
+ * Nessun build: il browser carica questo modulo direttamente.
+ */
+
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
+
+const CONFIG = Object.assign(
+  {
+    nome: 'NOKK',
+    personalita: '',
+    avatar: 'assets/nokk.vrm',
+    fondale: 'aurora',
+    voce: { lingua: 'it-IT', velocita: 1, tonalita: 1 },
+    fraseDemo: 'Ciao! Sono NOKK.',
+  },
+  window.NOKK_CONFIG || {},
+);
+
+const CHIAVE_IMPOSTAZIONI = 'nokk-avatar:impostazioni';
+const DB_NOME = 'nokk-avatar';
+const DB_NEGOZIO = 'file';
+const DB_VRM = 'vrm';
+const ATTESA_JOB_MS = 120000;
+const INTERVALLO_JOB_MS = 1200;
+
+const elementoScena = document.getElementById('scena');
+const campoTesto = document.getElementById('testo');
+const moduloChat = document.getElementById('modulo-chat');
+const pulsanteMicrofono = document.getElementById('microfono');
+const pulsanteDemo = document.getElementById('demo');
+const fumetto = document.getElementById('fumetto');
+const fumettoTesto = document.getElementById('fumetto-testo');
+const areaStato = document.getElementById('stato');
+const impostazioni = document.getElementById('impostazioni');
+const campoServer = document.getElementById('server');
+const campoChiave = document.getElementById('chiave');
+const campoFileVrm = document.getElementById('file-vrm');
+const notaVrm = document.getElementById('nota-vrm');
+const pulsanteRimuoviVrm = document.getElementById('rimuovi-vrm');
+
+document.getElementById('nome-avatar').textContent = CONFIG.nome;
+document.title = `${CONFIG.nome} · Avatar 3D`;
+document.body.classList.add(`fondale-${CONFIG.fondale || 'aurora'}`);
+
+/* ── Scena ──────────────────────────────────────────────────────────── */
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(elementoScena.clientWidth, elementoScena.clientHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+elementoScena.appendChild(renderer.domElement);
+
+const scena = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(
+  30,
+  elementoScena.clientWidth / elementoScena.clientHeight || 1,
+  0.1,
+  30,
+);
+camera.position.set(0, 1.35, 2.6);
+
+scena.add(new THREE.HemisphereLight(0xffffff, 0x8899bb, 2.1));
+
+const lucePrincipale = new THREE.DirectionalLight(0xffffff, 2.2);
+lucePrincipale.position.set(1.4, 2.6, 2.2);
+scena.add(lucePrincipale);
+
+const luceRiempimento = new THREE.DirectionalLight(0xbfd4ff, 0.9);
+luceRiempimento.position.set(-2, 1.4, -1.6);
+scena.add(luceRiempimento);
+
+const controlli = new OrbitControls(camera, renderer.domElement);
+controlli.target.set(0, 1.3, 0);
+controlli.enablePan = false;
+controlli.enableDamping = true;
+controlli.dampingFactor = 0.08;
+controlli.minDistance = 0.6;
+controlli.maxDistance = 6;
+controlli.minPolarAngle = 0.45;
+controlli.maxPolarAngle = 2.15;
+controlli.rotateSpeed = 0.7;
+controlli.update();
+
+function adattaDimensioni() {
+  const larghezza = elementoScena.clientWidth;
+  const altezza = elementoScena.clientHeight;
+  if (!larghezza || !altezza) return;
+  camera.aspect = larghezza / altezza;
+  camera.updateProjectionMatrix();
+  renderer.setSize(larghezza, altezza);
+}
+
+if (typeof ResizeObserver === 'function') {
+  new ResizeObserver(adattaDimensioni).observe(elementoScena);
+} else {
+  window.addEventListener('resize', adattaDimensioni);
+}
+
+/* ── Avatar ─────────────────────────────────────────────────────────── */
+
+const caricatore = new GLTFLoader();
+caricatore.register((parser) => new VRMLoaderPlugin(parser));
+
+let vrm = null;
+let ossa = {};
+let urlAvatarLocale = null;
+
+function espressione(nome, valore) {
+  const gestore = vrm && vrm.expressionManager;
+  if (!gestore) return;
+  if (typeof gestore.getExpression === 'function' && !gestore.getExpression(nome)) return;
+  gestore.setValue(nome, Math.max(0, Math.min(1, valore)));
+}
+
+function inquadra(modello) {
+  const testa = modello.humanoid.getNormalizedBoneNode('head');
+  const punto = new THREE.Vector3();
+  if (testa) testa.getWorldPosition(punto);
+  const altezzaTesta = punto.y || 1.5;
+  camera.position.set(0, altezzaTesta * 0.95, altezzaTesta * 2.45);
+  controlli.target.set(0, altezzaTesta * 0.56, 0);
+  controlli.minDistance = altezzaTesta * 0.4;
+  controlli.maxDistance = altezzaTesta * 4;
+  controlli.update();
+}
+
+async function caricaAvatar(url) {
+  const gltf = await caricatore.loadAsync(url);
+  const modello = gltf.userData.vrm;
+  if (!modello) throw new Error('Il file non è un avatar VRM valido.');
+
+  if (vrm) {
+    scena.remove(vrm.scene);
+    VRMUtils.deepDispose(vrm.scene);
+  }
+
+  VRMUtils.rotateVRM0(modello);
+  scena.add(modello.scene);
+  vrm = modello;
+
+  const braccio = modello.meta && modello.meta.metaVersion === '0' ? -1.3 : 1.3;
+  ossa = {};
+  for (const nome of ['head', 'neck', 'spine', 'leftUpperArm', 'rightUpperArm']) {
+    ossa[nome] = modello.humanoid.getNormalizedBoneNode(nome) || null;
+  }
+  if (ossa.leftUpperArm) ossa.leftUpperArm.rotation.z = -braccio;
+  if (ossa.rightUpperArm) ossa.rightUpperArm.rotation.z = braccio;
+
+  inquadra(modello);
+}
+
+/* ── Voce e bocca ───────────────────────────────────────────────────── */
+
+const orologio = new THREE.Clock();
+const statoVoce = { attivo: false, inizio: 0, durata: 0, fine: 0, feliceFino: 0 };
+let bocca = 0;
+let timerVoce = 0;
+let vociDisponibili = [];
+
+function caricaVoci() {
+  if (!('speechSynthesis' in window)) return;
+  vociDisponibili = window.speechSynthesis.getVoices() || [];
+}
+
+if ('speechSynthesis' in window) {
+  caricaVoci();
+  window.speechSynthesis.addEventListener('voiceschanged', caricaVoci);
+}
+
+function scegliVoce(lingua) {
+  const base = (lingua || 'it-IT').split('-')[0];
+  return (
+    vociDisponibili.find((v) => v.lang === lingua) ||
+    vociDisponibili.find((v) => v.lang.replace('_', '-').toLowerCase().startsWith(base)) ||
+    null
+  );
+}
+
+function mostraFumetto(testo) {
+  fumettoTesto.textContent = testo;
+  fumetto.hidden = false;
+}
+
+function fineParlato() {
+  if (!statoVoce.attivo) return;
+  statoVoce.attivo = false;
+  statoVoce.feliceFino = orologio.elapsedTime + 1.6;
+  window.clearTimeout(timerVoce);
+}
+
+function parla(testo, opzioni = {}) {
+  const frase = String(testo || '').trim();
+  if (!frase) return;
+
+  fermaVoce();
+  mostraFumetto(frase);
+
+  const parole = frase.split(/\s+/).length;
+  const velocita = CONFIG.voce.velocita || 1;
+  const durata = Math.min(40, Math.max(1.6, parole / (2.7 * velocita)));
+
+  statoVoce.attivo = true;
+  statoVoce.inizio = orologio.elapsedTime;
+  statoVoce.durata = durata;
+  statoVoce.feliceFino = 0;
+  statoVoce.espressione = opzioni.espressione || 'auto';
+
+  if ('speechSynthesis' in window) {
+    const messaggio = new SpeechSynthesisUtterance(frase);
+    const lingua = CONFIG.voce.lingua || 'it-IT';
+    messaggio.lang = lingua;
+    const voce = scegliVoce(lingua);
+    if (voce) messaggio.voice = voce;
+    messaggio.rate = velocita;
+    messaggio.pitch = CONFIG.voce.tonalita || 1;
+    messaggio.volume = 1;
+    messaggio.onend = fineParlato;
+    messaggio.onerror = fineParlato;
+    window.speechSynthesis.speak(messaggio);
+  } else {
+    mostraStato('La sintesi vocale non è disponibile: l’avatar muove la bocca senza audio.', 'errore');
+  }
+
+  // Rete di sicurezza: la bocca si ferma anche se il browser non manda eventi.
+  timerVoce = window.setTimeout(fineParlato, (durata + 1.5) * 1000);
+}
+
+function fermaVoce() {
+  if ('speechSynthesis' in window) {
+    try {
+      window.speechSynthesis.cancel();
+    } catch (_) {
+      /* ignora */
+    }
+  }
+  statoVoce.attivo = false;
+  window.clearTimeout(timerVoce);
+}
+
+function aggiornaBocca(dt, tempo) {
+  let obiettivo = 0;
+
+  if (statoVoce.attivo && tempo - statoVoce.inizio < statoVoce.durata + 0.6) {
+    const onda =
+      Math.sin(tempo * 12.7) * 0.5 +
+      Math.sin(tempo * 19.3 + 1.1) * 0.3 +
+      Math.sin(tempo * 6.4 + 2.2) * 0.2;
+    obiettivo = 0.14 + 0.7 * Math.max(0, onda);
+  } else if (statoVoce.attivo) {
+    fineParlato();
+  }
+
+  bocca += (obiettivo - bocca) * Math.min(1, dt * 16);
+  espressione('aa', bocca);
+  espressione('oh', bocca * 0.22);
+
+  // Espressioni: felice mentre parla, sorpresa a impulsi.
+  let felice = 0;
+  let sorpresa = 0;
+  if (statoVoce.attivo) {
+    felice = 0.4 + 0.15 * Math.sin(tempo * 1.6);
+    sorpresa = 0.35 * Math.max(0, Math.sin(tempo * 0.9 - 0.4));
+  } else if (tempo < statoVoce.feliceFino) {
+    felice = 0.55;
+  }
+  espressione('happy', felice);
+  espressione('surprised', sorpresa);
+
+  // Sbattito di ciglia.
+  const ciclo = 3.8 + Math.sin(tempo * 0.7) * 0.8;
+  const fase = tempo % ciclo;
+  const chiusura = fase < 0.15 ? Math.sin((fase / 0.15) * Math.PI) : 0;
+  espressione('blink', chiusura);
+}
+
+function aggiornaCorpo(tempo) {
+  if (!vrm) return;
+  if (ossa.spine) ossa.spine.rotation.z = Math.sin(tempo * 0.7) * 0.02;
+  if (ossa.neck) ossa.neck.rotation.z = Math.sin(tempo * 0.5 + 0.6) * 0.025;
+  if (ossa.head) {
+    ossa.head.rotation.y = Math.sin(tempo * 0.45) * 0.08;
+    ossa.head.rotation.x = Math.sin(tempo * 0.75 + 1.2) * 0.03;
+  }
+}
+
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(orologio.getDelta(), 0.05);
+  const tempo = orologio.elapsedTime;
+  aggiornaBocca(dt, tempo);
+  aggiornaCorpo(tempo);
+  if (vrm) vrm.update(dt);
+  controlli.update();
+  renderer.render(scena, camera);
+});
+
+/* ── Stato e messaggi ───────────────────────────────────────────────── */
+
+let timerStato = 0;
+
+function mostraStato(testo, tipo = '') {
+  areaStato.textContent = testo || '';
+  areaStato.className = typeof tipo === 'string' ? `stato ${tipo}` : 'stato';
+  window.clearTimeout(timerStato);
+  if (testo && tipo !== 'errore') {
+    timerStato = window.setTimeout(() => {
+      areaStato.textContent = '';
+    }, 6000);
+  }
+}
+
+/* ── Impostazioni (localStorage) ────────────────────────────────────── */
+
+function leggiImpostazioni() {
+  try {
+    const dati = JSON.parse(window.localStorage.getItem(CHIAVE_IMPOSTAZIONI) || '{}');
+    return dati && typeof dati === 'object' ? dati : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function scriviImpostazioni(valori) {
+  try {
+    window.localStorage.setItem(CHIAVE_IMPOSTAZIONI, JSON.stringify(valori));
+  } catch (_) {
+    mostraStato('Impossibile salvare le impostazioni sul dispositivo.', 'errore');
+  }
+}
+
+/* ── Avatar personale (IndexedDB) ───────────────────────────────────── */
+
+function apriDatabase() {
+  return new Promise((risolvi, rifiuta) => {
+    const richiesta = window.indexedDB.open(DB_NOME, 1);
+    richiesta.onupgradeneeded = () => {
+      if (!richiesta.result.objectStoreNames.contains(DB_NEGOZIO)) {
+        richiesta.result.createObjectStore(DB_NEGOZIO);
+      }
+    };
+    richiesta.onsuccess = () => risolvi(richiesta.result);
+    richiesta.onerror = () => rifiuta(richiesta.error);
+  });
+}
+
+function conNegozio(modo, azione) {
+  return apriDatabase().then(
+    (db) =>
+      new Promise((risolvi, rifiuta) => {
+        const transazione = db.transaction(DB_NEGOZIO, modo);
+        const negozio = transazione.objectStore(DB_NEGOZIO);
+        const richiesta = azione(negozio);
+        transazione.oncomplete = () => risolvi(richiesta && richiesta.result);
+        transazione.onerror = () => rifiuta(transazione.error);
+      }),
+  );
+}
+
+const leggiAvatarSalvato = () => conNegozio('readonly', (n) => n.get(DB_VRM));
+const salvaAvatarSalvato = (blob) => conNegozio('readwrite', (n) => n.put(blob, DB_VRM));
+const cancellaAvatarSalvato = () => conNegozio('readwrite', (n) => n.delete(DB_VRM));
+
+/* ── Client NOKK ────────────────────────────────────────────────────── */
+
+function pulisciUrl(url) {
+  return String(url || '').trim().replace(/\/+$/, '');
+}
+
+async function chiediANokk(testo, impostazioniNokk) {
+  const server = pulisciUrl(impostazioniNokk.server);
+  const chiave = String(impostazioniNokk.chiave || '').trim();
+  if (!server) throw new Error('indirizzo del server mancante');
+
+  const conChiave = Boolean(chiave);
+  const intestazioni = { Accept: 'application/json', 'Content-Type': 'application/json' };
+  if (conChiave) intestazioni['X-API-Key'] = chiave;
+
+  const messaggi = [];
+  if (CONFIG.personalita) messaggi.push({ role: 'system', content: CONFIG.personalita });
+  messaggi.push(...storico, { role: 'user', content: testo });
+
+  const percorsoChat = conChiave ? '/api/v1/chat' : '/api/chat';
+
+  let risposta;
+  try {
+    risposta = await fetch(`${server}${percorsoChat}`, {
+      method: 'POST',
+      headers: intestazioni,
+      body: JSON.stringify({ messages: messaggi }),
+      signal: AbortSignal.timeout(25000),
+    });
+  } catch (errore) {
+    throw new Error(`server non raggiungibile (${server})`);
+  }
+
+  const avvio = await risposta.json().catch(() => ({}));
+  if (!risposta.ok) {
+    const dettaglio = avvio && avvio.error ? avvio.error : `HTTP ${risposta.status}`;
+    throw new Error(dettaglio);
+  }
+  const idJob = avvio && avvio.job_id;
+  if (typeof idJob !== 'string' || !idJob) throw new Error('il server non ha mandato un job_id');
+
+  const percorsoJob = conChiave
+    ? `/api/v1/jobs/${encodeURIComponent(idJob)}`
+    : `/api/jobs/${encodeURIComponent(idJob)}`;
+
+  const scadenza = Date.now() + ATTESA_JOB_MS;
+  while (Date.now() < scadenza) {
+    await pausa(INTERVALLO_JOB_MS);
+
+    let rispostaJob;
+    try {
+      rispostaJob = await fetch(`${server}${percorsoJob}`, {
+        headers: intestazioni,
+        signal: AbortSignal.timeout(20000),
+      });
+    } catch (errore) {
+      throw new Error('il server non risponde durante l’attesa');
+    }
+
+    const lavoro = await rispostaJob.json().catch(() => ({}));
+    if (!rispostaJob.ok) {
+      throw new Error(lavoro && lavoro.error ? lavoro.error : `HTTP ${rispostaJob.status}`);
+    }
+
+    if (lavoro.status === 'complete') {
+      const rispostaTesto = typeof lavoro.reply === 'string' ? lavoro.reply.trim() : '';
+      if (!rispostaTesto) throw new Error('risposta vuota');
+      return rispostaTesto;
+    }
+    if (lavoro.status === 'failed' || lavoro.status === 'cancelled') {
+      throw new Error(lavoro.error || 'attività interrotta');
+    }
+    if (lavoro.status === 'awaiting_approval') {
+      throw new Error('il server chiede un’approvazione da un altro client');
+    }
+  }
+
+  throw new Error('tempo scaduto in attesa della risposta');
+}
+
+function pausa(ms) {
+  return new Promise((risolvi) => window.setTimeout(risolvi, ms));
+}
+
+/* ── Conversazione ──────────────────────────────────────────────────── */
+
+let storico = [];
+let occupato = false;
+let modalitaDemo = false;
+
+function impostaOccupato(valore) {
+  occupato = valore;
+  document.getElementById('invia').disabled = valore;
+  pulsanteDemo.disabled = valore;
+  campoTesto.disabled = valore;
+}
+
+async function invia(testo) {
+  const frase = String(testo || '').trim();
+  if (!frase || occupato) return;
+
+  const impostazioniNokk = leggiImpostazioni();
+  if (!pulisciUrl(impostazioniNokk.server)) {
+    mostraStato('Nessun server NOKK impostato: apro la modalità demo.', 'errore');
+    parla(CONFIG.fraseDemo);
+    return;
+  }
+
+  impostaOccupato(true);
+  mostraStato(`${CONFIG.nome} sta pensando…`);
+
+  try {
+    const risposta = await chiediANokk(frase, impostazioniNokk);
+    storico.push({ role: 'user', content: frase }, { role: 'assistant', content: risposta });
+    storico = storico.slice(-12);
+    modalitaDemo = false;
+    mostraStato('');
+    parla(risposta);
+  } catch (errore) {
+    console.warn('[NOKK] Nessuna risposta:', errore.message);
+    modalitaDemo = true;
+    mostraStato(`NOKK non risponde (${errore.message}). Modalità demo.`, 'errore');
+    parla(CONFIG.fraseDemo, { espressione: 'sorpresa' });
+  } finally {
+    impostaOccupato(false);
+  }
+}
+
+moduloChat.addEventListener('submit', (evento) => {
+  evento.preventDefault();
+  const frase = campoTesto.value;
+  campoTesto.value = '';
+  invia(frase);
+});
+
+pulsanteDemo.addEventListener('click', () => {
+  if (!modalitaDemo) mostraStato('Frase di prova. Collega NOKK nelle impostazioni per parlare con lui.', '');
+  parla(CONFIG.fraseDemo);
+});
+
+/* ── Microfono (riconoscimento vocale del browser) ──────────────────── */
+
+const Riconoscimento = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+if (Riconoscimento) {
+  const riconoscimento = new Riconoscimento();
+  riconoscimento.lang = CONFIG.voce.lingua || 'it-IT';
+  riconoscimento.continuous = false;
+  riconoscimento.interimResults = false;
+  riconoscimento.maxAlternatives = 1;
+
+  let inAscolto = false;
+
+  riconoscimento.onstart = () => {
+    inAscolto = true;
+    pulsanteMicrofono.classList.add('attivo');
+    mostraStato('Ti ascolto…');
+  };
+  riconoscimento.onend = () => {
+    inAscolto = false;
+    pulsanteMicrofono.classList.remove('attivo');
+    if (areaStato.textContent === 'Ti ascolto…') mostraStato('');
+  };
+  riconoscimento.onerror = (evento) => {
+    inAscolto = false;
+    pulsanteMicrofono.classList.remove('attivo');
+    const messaggio =
+      evento.error === 'not-allowed'
+        ? 'Permesso del microfono negato.'
+        : evento.error === 'no-speech'
+          ? 'Non ho sentito nulla.'
+          : `Microfono non disponibile (${evento.error}).`;
+    mostraStato(messaggio, 'errore');
+  };
+  riconoscimento.onresult = (evento) => {
+    const trascritto = evento.results[0] && evento.results[0][0]
+      ? evento.results[0][0].transcript
+      : '';
+    if (!trascritto) return;
+    campoTesto.value = '';
+    mostraStato(`Ho sentito: “${trascritto}”`);
+    invia(trascritto);
+  };
+
+  const avviaAscolto = (evento) => {
+    evento.preventDefault();
+    if (inAscolto || occupato) return;
+    fermaVoce();
+    try {
+      riconoscimento.start();
+    } catch (_) {
+      /* già attivo */
+    }
+  };
+
+  const fermaAscolto = (evento) => {
+    if (evento) evento.preventDefault();
+    if (!inAscolto) return;
+    try {
+      riconoscimento.stop();
+    } catch (_) {
+      /* già fermo */
+    }
+  };
+
+  pulsanteMicrofono.addEventListener('pointerdown', (evento) => {
+    if (pulsanteMicrofono.setPointerCapture) {
+      try {
+        pulsanteMicrofono.setPointerCapture(evento.pointerId);
+      } catch (_) {
+        /* ignora */
+      }
+    }
+    avviaAscolto(evento);
+  });
+  pulsanteMicrofono.addEventListener('pointerup', fermaAscolto);
+  pulsanteMicrofono.addEventListener('pointercancel', fermaAscolto);
+  pulsanteMicrofono.addEventListener('contextmenu', (evento) => evento.preventDefault());
+} else {
+  pulsanteMicrofono.disabled = true;
+  pulsanteMicrofono.title = 'Il tuo browser non supporta il riconoscimento vocale.';
+}
+
+/* ── Pannello impostazioni ──────────────────────────────────────────── */
+
+function controllaImpostazioni() {
+  const salvate = leggiImpostazioni();
+  campoServer.value = salvate.server || '';
+  campoChiave.value = salvate.chiave || '';
+}
+
+function apriImpostazioni() {
+  controllaImpostazioni();
+  if (typeof impostazioni.showModal === 'function') impostazioni.showModal();
+  else impostazioni.setAttribute('open', '');
+}
+
+document.getElementById('apri-impostazioni').addEventListener('click', apriImpostazioni);
+document.getElementById('chiudi').addEventListener('click', () => impostazioni.close());
+
+document.getElementById('modulo-impostazioni').addEventListener('submit', (evento) => {
+  evento.preventDefault();
+  const impostazioniNokk = {
+    server: pulisciUrl(campoServer.value),
+    chiave: String(campoChiave.value || '').trim(),
+  };
+  scriviImpostazioni(impostazioniNokk);
+  storico = [];
+  mostraStato('Impostazioni salvate.');
+  if (typeof impostazioni.close === 'function') impostazioni.close();
+});
+
+campoFileVrm.addEventListener('change', async () => {
+  const file = campoFileVrm.files && campoFileVrm.files[0];
+  if (!file) return;
+  notaVrm.textContent = `Carico ${file.name}…`;
+  try {
+    const blob = file.slice(0, file.size, 'application/octet-stream');
+    await salvaAvatarSalvato(blob);
+    if (urlAvatarLocale) URL.revokeObjectURL(urlAvatarLocale);
+    urlAvatarLocale = URL.createObjectURL(blob);
+    await caricaAvatar(urlAvatarLocale);
+    notaVrm.textContent = `Avatar personale: ${file.name}`;
+    mostraStato('Avatar caricato e salvato sul dispositivo.');
+  } catch (errore) {
+    console.warn('[NOKK] Avatar non caricato:', errore);
+    notaVrm.textContent = 'Il file non sembra un VRM valido.';
+    mostraStato('Non riesco a caricare questo avatar VRM.', 'errore');
+  } finally {
+    campoFileVrm.value = '';
+  }
+});
+
+pulsanteRimuoviVrm.addEventListener('click', async () => {
+  try {
+    await cancellaAvatarSalvato();
+  } catch (_) {
+    /* ignora */
+  }
+  if (urlAvatarLocale) {
+    URL.revokeObjectURL(urlAvatarLocale);
+    urlAvatarLocale = null;
+  }
+  notaVrm.textContent = 'Avatar predefinito.';
+  mostraStato('Avatar predefinito ripristinato.');
+  try {
+    await caricaAvatar(CONFIG.avatar);
+  } catch (errore) {
+    console.warn('[NOKK] Avatar predefinito non caricato:', errore);
+  }
+});
+
+/* ── Avvio ──────────────────────────────────────────────────────────── */
+
+async function avvia() {
+  controllaImpostazioni();
+  mostraStato('Carico l’avatar…');
+
+  let salvato = null;
+  try {
+    salvato = await leggiAvatarSalvato();
+  } catch (errore) {
+    console.warn('[NOKK] Archivio avatar non disponibile:', errore);
+  }
+
+  if (salvato && salvato.size > 0) {
+    urlAvatarLocale = URL.createObjectURL(salvato);
+    notaVrm.textContent = 'Avatar personale salvato su questo dispositivo.';
+    try {
+      await caricaAvatar(urlAvatarLocale);
+      mostraStato('');
+      return;
+    } catch (errore) {
+      console.warn('[NOKK] Avatar salvato non caricato, uso il predefinito:', errore);
+    }
+  }
+
+  try {
+    await caricaAvatar(CONFIG.avatar);
+    mostraStato('');
+  } catch (errore) {
+    console.error('[NOKK] Avatar non caricato:', errore);
+    mostraStato('Avatar non caricato. Controlla il file nel campo "avatar" di js/config.js.', 'errore');
+  }
+}
+
+avvia();
