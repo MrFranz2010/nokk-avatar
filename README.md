@@ -76,6 +76,7 @@ Tutto in `js/config.js`:
 | `nome` | Nome mostrato nel sito. |
 | `personalita` | Testo mandato a NOKK come messaggio `system`. |
 | `avatar` | Percorso del file `.vrm` predefinito. |
+| `inquadratura` | `mezzo-busto` (dalla testa alla vita) o `figura-intera`. |
 | `fondale` | `aurora`, `notte`, `tramonto` o `chiaro`. |
 | `voce` | Lingua, velocità e tonalità della sintesi vocale. |
 | `fraseDemo` | Frase del pulsante "Fai parlare NOKK". |

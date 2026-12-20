@@ -121,8 +121,9 @@ function inquadra(modello) {
   const punto = new THREE.Vector3();
   if (testa) testa.getWorldPosition(punto);
   const altezzaTesta = punto.y || 1.5;
-  camera.position.set(0, altezzaTesta * 0.95, altezzaTesta * 2.45);
-  controlli.target.set(0, altezzaTesta * 0.56, 0);
+  const intera = CONFIG.inquadratura === 'figura-intera';
+  camera.position.set(0, altezzaTesta * (intera ? 0.95 : 0.92), altezzaTesta * (intera ? 2.45 : 1.65));
+  controlli.target.set(0, altezzaTesta * (intera ? 0.56 : 0.72), 0);
   controlli.minDistance = altezzaTesta * 0.4;
   controlli.maxDistance = altezzaTesta * 4;
   controlli.update();

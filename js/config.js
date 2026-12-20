@@ -16,6 +16,9 @@ window.NOKK_CONFIG = {
   // Percorso dell'avatar VRM. Puoi sostituire il file con il tuo.
   avatar: 'assets/nokk.vrm',
 
+  // Inquadratura: 'mezzo-busto' (dalla testa alla vita) o 'figura-intera'.
+  inquadratura: 'mezzo-busto',
+
   // Fondale: aurora, notte, tramonto, chiaro (vedi css/style.css).
   fondale: 'aurora',
 
