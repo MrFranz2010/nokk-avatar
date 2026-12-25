@@ -21,6 +21,7 @@ const CONFIG = Object.assign(
 );
 
 const CHIAVE_IMPOSTAZIONI = 'nokk-avatar:impostazioni';
+const CHIAVE_ASPETTO = 'nokk-avatar:aspetto';
 const DB_NOME = 'nokk-avatar';
 const DB_NEGOZIO = 'file';
 const DB_VRM = 'vrm';
@@ -41,6 +42,11 @@ const campoChiave = document.getElementById('chiave');
 const campoFileVrm = document.getElementById('file-vrm');
 const notaVrm = document.getElementById('nota-vrm');
 const pulsanteRimuoviVrm = document.getElementById('rimuovi-vrm');
+const campoColoreAccento = document.getElementById('colore-accento');
+const campoColoreAvatar = document.getElementById('colore-avatar');
+const campoAccCappello = document.getElementById('acc-cappello');
+const campoAccOcchiali = document.getElementById('acc-occhiali');
+const campoRotazioneAuto = document.getElementById('rotazione-auto');
 
 document.getElementById('nome-avatar').textContent = CONFIG.nome;
 document.title = `${CONFIG.nome} · Avatar 3D`;
@@ -85,6 +91,7 @@ controlli.maxDistance = 8;
 controlli.minPolarAngle = 0.2;
 controlli.maxPolarAngle = 2.6;
 controlli.rotateSpeed = 0.7;
+controlli.autoRotateSpeed = 1.2;
 controlli.mouseButtons = {
   LEFT: THREE.MOUSE.ROTATE,
   MIDDLE: THREE.MOUSE.DOLLY,
@@ -148,7 +155,6 @@ function puntoOsso(nome, altezzaPredefinita) {
   return punto;
 }
 
-// Restituisce il punto da guardare e la distanza per ogni inquadratura.
 function calcolaVista(nome) {
   const testa = puntoOsso('head', 1.5);
   const scala = scalaAvatar;
@@ -198,7 +204,6 @@ function inquadra(modello) {
   aggiornaPulsantiVista();
 }
 
-// Passa a un'inquadratura con un movimento morbido.
 function animaVista(nome) {
   if (!vrm) return;
   const vista = calcolaVista(nome);
@@ -243,18 +248,18 @@ async function caricaAvatar(url) {
   scena.add(modello.scene);
   vrm = modello;
 
-  // Gli occhi seguono la telecamera: il viso sembra vivo.
   if (modello.lookAt) modello.lookAt.target = camera;
 
   const braccio = modello.meta && modello.meta.metaVersion === '0' ? -1.3 : 1.3;
   ossa = {};
   basiOssa = {};
+  rotCorrenti = {};
+  esprCorrenti = { happy: 0, surprised: 0, relaxed: 0 };
   const nomiOssa = [
     'hips', 'spine', 'chest', 'neck', 'head',
     'leftShoulder', 'rightShoulder',
     'leftUpperArm', 'rightUpperArm', 'leftLowerArm', 'rightLowerArm',
   ];
-  rotCorrenti = {};
   for (const nome of nomiOssa) {
     ossa[nome] = modello.humanoid.getNormalizedBoneNode(nome) || null;
   }
@@ -263,6 +268,42 @@ async function caricaAvatar(url) {
   for (const nome of nomiOssa) {
     if (ossa[nome]) basiOssa[nome] = ossa[nome].rotation.clone();
   }
+
+  // Accessori semplici attaccati alla testa (scalati sul modello).
+  const accessori = { cappello: null, occhiali: null };
+  if (ossa.head) {
+    const gruppoCappello = new THREE.Group();
+    const falda = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.12, 0.14, 0.02, 24),
+      new THREE.MeshStandardMaterial({ color: 0x3a2a1a }),
+    );
+    falda.position.y = 0.12 * scalaAvatar;
+    const cupola = new THREE.Mesh(
+      new THREE.SphereGeometry(0.08, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2),
+      new THREE.MeshStandardMaterial({ color: 0x2a1a0a }),
+    );
+    cupola.position.y = 0.13 * scalaAvatar;
+    gruppoCappello.add(falda, cupola);
+    gruppoCappello.visible = false;
+    ossa.head.add(gruppoCappello);
+    accessori.cappello = gruppoCappello;
+
+    const gruppoOcchiali = new THREE.Group();
+    const matOcchiali = new THREE.MeshStandardMaterial({ color: 0x111111 });
+    const lenteGeo = new THREE.TorusGeometry(0.035, 0.004, 8, 24);
+    const lente1 = new THREE.Mesh(lenteGeo, matOcchiali);
+    lente1.position.set(-0.04 * scalaAvatar, 0.02 * scalaAvatar, 0.06 * scalaAvatar);
+    const lente2 = new THREE.Mesh(lenteGeo, matOcchiali);
+    lente2.position.set(0.04 * scalaAvatar, 0.02 * scalaAvatar, 0.06 * scalaAvatar);
+    const ponte = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.003, 0.08, 8), matOcchiali);
+    ponte.rotation.z = Math.PI / 2;
+    ponte.position.set(0, 0.02 * scalaAvatar, 0.06 * scalaAvatar);
+    gruppoOcchiali.add(lente1, lente2, ponte);
+    gruppoOcchiali.visible = false;
+    ossa.head.add(gruppoOcchiali);
+    accessori.occhiali = gruppoOcchiali;
+  }
+  modello.scene.userData.accessori = accessori;
 
   inquadra(modello);
 }
@@ -339,7 +380,6 @@ function parla(testo, opzioni = {}) {
     mostraStato('La sintesi vocale non è disponibile: l’avatar muove la bocca senza audio.', 'errore');
   }
 
-  // Rete di sicurezza: la bocca si ferma anche se il browser non manda eventi.
   timerVoce = window.setTimeout(fineParlato, (durata + 1.5) * 1000);
 }
 
@@ -372,27 +412,18 @@ function aggiornaBocca(dt, tempo) {
   espressione('aa', bocca);
   espressione('oh', bocca * 0.22);
 
-  // Espressioni: felice mentre parla, sorpresa a impulsi.
-  let felice = 0;
-  let sorpresa = 0;
-  if (statoVoce.attivo) {
-    felice = 0.4 + 0.15 * Math.sin(tempo * 1.6);
-    sorpresa = 0.35 * Math.max(0, Math.sin(tempo * 0.9 - 0.4));
-  } else if (tempo < statoVoce.feliceFino) {
-    felice = 0.55;
-  }
-  espressione('happy', felice);
-  espressione('surprised', sorpresa);
-
   aggiornaBattito(tempo);
 }
 
 let gesto = 0;
 let rotCorrenti = {};
+let esprCorrenti = { happy: 0, surprised: 0, relaxed: 0 };
 let prossimoBattito = 1.5;
 let inizioBattito = -1;
+let finoSaluto = 0;
+let statoAnimazione = 'idle';
+let microfonoInAscolto = false;
 
-// Sbattito di ciglia con pause diverse, così non sembra un orologio.
 function aggiornaBattito(tempo) {
   if (tempo >= prossimoBattito) {
     inizioBattito = tempo;
@@ -404,7 +435,6 @@ function aggiornaBattito(tempo) {
   espressione('blink', chiusura);
 }
 
-// Movimento morbido e non ripetitivo: somma di onde con fasi diverse.
 function onde(tempo, seme) {
   return (
     Math.sin(tempo * 0.63 + seme) * 0.55 +
@@ -413,8 +443,41 @@ function onde(tempo, seme) {
   );
 }
 
-// Ruota un osso partendo dalla posa di base, con una piccola inerzia:
-// non si passa di colpo da una posa all'altra.
+function calcolaPose(stato, tempo) {
+  const ossa = {};
+  const espr = { happy: 0, surprised: 0, relaxed: 0 };
+
+  if (stato === 'idle') {
+    ossa.neck = { x: Math.sin(tempo * 1.0) * 0.008, y: onde(tempo * 0.6, 1.4) * 0.04, z: onde(tempo * 0.4, 3.1) * 0.02 };
+    ossa.head = { x: onde(tempo * 0.5, 6.2) * 0.03, y: onde(tempo * 0.38, 1.9) * 0.1, z: onde(tempo * 0.44, 2.7) * 0.04 };
+    espr.happy = 0.05;
+    espr.relaxed = 0.25;
+  } else if (stato === 'saluto') {
+    ossa.rightUpperArm = { x: 0.05, y: 0, z: -1.25 };
+    ossa.rightLowerArm = { x: 0.25, y: 0, z: 0 };
+    ossa.neck = { x: 0, y: 0.06, z: 0 };
+    ossa.head = { x: 0, y: 0.12 * Math.sin(tempo * 3.2), z: 0 };
+    espr.happy = 0.8;
+    espr.surprised = 0.05;
+  } else if (stato === 'pensiero') {
+    ossa.head = { x: 0.06, y: 0.14, z: 0.08 };
+    ossa.neck = { x: 0.03, y: 0.07, z: 0.04 };
+    ossa.rightUpperArm = { x: 0.35, y: 0, z: -0.55 };
+    ossa.rightLowerArm = { x: 1.05, y: 0, z: 0 };
+    espr.happy = 0;
+    espr.relaxed = 0.1;
+  } else if (stato === 'ascolto') {
+    ossa.head = { x: 0.02, y: -0.06, z: 0.04 };
+    ossa.neck = { x: 0.01, y: -0.03, z: 0.02 };
+    espr.happy = 0.18;
+    espr.surprised = 0.06;
+  } else if (stato === 'parla') {
+    espr.happy = 0.35 + 0.15 * Math.sin(tempo * 1.6);
+    espr.surprised = 0.35 * Math.max(0, Math.sin(tempo * 0.9 - 0.4));
+  }
+  return { ossa, espr };
+}
+
 function ruota(nome, x, y, z, dt, velocita = 6) {
   const osso = ossa[nome];
   const base = basiOssa[nome];
@@ -430,72 +493,85 @@ function ruota(nome, x, y, z, dt, velocita = 6) {
 function aggiornaCorpo(dt, tempo) {
   if (!vrm) return;
 
-  // "gesto" va da 0 (fermo) a 1 (mentre parla).
+  let nuovoStato = 'idle';
+  if (statoVoce.attivo) nuovoStato = 'parla';
+  else if (occupato) nuovoStato = 'pensiero';
+  else if (microfonoInAscolto) nuovoStato = 'ascolto';
+  else if (tempo < finoSaluto) nuovoStato = 'saluto';
+  statoAnimazione = nuovoStato;
+
   const bersaglio = statoVoce.attivo ? 1 : 0;
   gesto += (bersaglio - gesto) * Math.min(1, dt * 1.8);
 
-  // Le braccia seguono il volume della voce: il gesto non è sempre uguale.
   const enfasi = gesto * (0.45 + bocca * 0.95);
+  const pose = calcolaPose(statoAnimazione, tempo);
 
   const respiro = Math.sin(tempo * 1.25);
   const lento = onde(tempo, 0.4);
   const lento2 = onde(tempo * 0.85, 2.3);
   const micro = onde(tempo * 1.6, 5.1);
 
-  // Bacino e schiena: il peso si sposta piano.
-  ruota('hips', 0, lento * 0.05, lento2 * 0.02, dt, 3);
-  ruota('spine', respiro * 0.012 + micro * 0.008, lento * 0.045, lento2 * 0.02, dt, 4);
-  ruota('chest', respiro * 0.02 + micro * 0.008, lento * 0.025, lento2 * 0.012, dt, 5);
+  const po = (nome) => (pose.ossa[nome] || {});
 
-  // Spalle: si alzano un poco mentre parla.
-  ruota('leftShoulder', 0, 0, -enfasi * 0.05, dt, 6);
-  ruota('rightShoulder', 0, 0, enfasi * 0.05, dt, 6);
+  ruota('hips', 0 + (po('hips').x || 0), lento * 0.05 + (po('hips').y || 0), lento2 * 0.02 + (po('hips').z || 0), dt, 3);
+  ruota('spine', respiro * 0.012 + micro * 0.008 + (po('spine').x || 0), lento * 0.045 + (po('spine').y || 0), lento2 * 0.02 + (po('spine').z || 0), dt, 4);
+  ruota('chest', respiro * 0.02 + micro * 0.008 + (po('chest').x || 0), lento * 0.025 + (po('chest').y || 0), lento2 * 0.012 + (po('chest').z || 0), dt, 5);
 
-  // Collo e testa: sguardo che vaga e piccoli cenni sulle sillabe.
+  const spallaEnfasi = statoAnimazione === 'parla' ? enfasi : 0;
+  ruota('leftShoulder', (po('leftShoulder').x || 0), (po('leftShoulder').y || 0), -spallaEnfasi * 0.05 + (po('leftShoulder').z || 0), dt, 6);
+  ruota('rightShoulder', (po('rightShoulder').x || 0), (po('rightShoulder').y || 0), spallaEnfasi * 0.05 + (po('rightShoulder').z || 0), dt, 6);
+
   ruota(
     'neck',
-    respiro * 0.012,
-    onde(tempo * 0.6, 1.4) * 0.05,
-    onde(tempo * 0.4, 3.1) * 0.025,
+    respiro * 0.012 + (po('neck').x || 0),
+    onde(tempo * 0.6, 1.4) * 0.05 + (po('neck').y || 0),
+    onde(tempo * 0.4, 3.1) * 0.025 + (po('neck').z || 0),
     dt,
     5,
   );
-  ruota(
-    'head',
-    onde(tempo * 0.5, 6.2) * 0.035 +
-      enfasi * (0.015 + 0.05 * Math.max(0, Math.sin(tempo * 3.3))),
-    onde(tempo * 0.38, 1.9) * 0.12 + enfasi * 0.06 * onde(tempo * 0.9, 4.4),
-    onde(tempo * 0.44, 2.7) * 0.05,
-    dt,
-    6,
-  );
 
-  // Braccia: gesti piccoli e irregolari.
+  let headX = onde(tempo * 0.5, 6.2) * 0.035 + (po('head').x || 0);
+  let headY = onde(tempo * 0.38, 1.9) * 0.12 + (po('head').y || 0);
+  let headZ = onde(tempo * 0.44, 2.7) * 0.05 + (po('head').z || 0);
+  if (statoAnimazione === 'parla') {
+    headX += enfasi * (0.015 + 0.05 * Math.max(0, Math.sin(tempo * 3.3)));
+    headY += enfasi * 0.06 * onde(tempo * 0.9, 4.4);
+  }
+  ruota('head', headX, headY, headZ, dt, 6);
+
+  const braccioEnfasi = statoAnimazione === 'parla' ? enfasi : 0;
   ruota(
     'leftUpperArm',
-    0.03 + enfasi * (0.07 + 0.09 * Math.max(0, onde(tempo * 1.1, 0.9))) + micro * 0.02,
-    0,
-    enfasi * 0.05 * onde(tempo * 0.8, 3.6),
+    0.03 + braccioEnfasi * (0.07 + 0.09 * Math.max(0, onde(tempo * 1.1, 0.9))) + micro * 0.02 + (po('leftUpperArm').x || 0),
+    0 + (po('leftUpperArm').y || 0),
+    braccioEnfasi * 0.05 * onde(tempo * 0.8, 3.6) + (po('leftUpperArm').z || 0),
     dt,
     5,
   );
   ruota(
     'rightUpperArm',
-    0.03 + enfasi * (0.07 + 0.09 * Math.max(0, onde(tempo * 1.1 + 1.7, 2.2))) + micro * 0.02,
-    0,
-    -enfasi * 0.05 * onde(tempo * 0.8, 4.9),
+    0.03 + braccioEnfasi * (0.07 + 0.09 * Math.max(0, onde(tempo * 1.1 + 1.7, 2.2))) + micro * 0.02 + (po('rightUpperArm').x || 0),
+    0 + (po('rightUpperArm').y || 0),
+    -braccioEnfasi * 0.05 * onde(tempo * 0.8, 4.9) + (po('rightUpperArm').z || 0),
     dt,
     5,
   );
-  ruota('leftLowerArm', 0.06 + enfasi * (0.1 + 0.1 * Math.max(0, onde(tempo * 1.3, 1.2))), 0, 0, dt, 6);
-  ruota(
-    'rightLowerArm',
-    0.06 + enfasi * (0.1 + 0.1 * Math.max(0, onde(tempo * 1.3 + 1.1, 3.3))),
-    0,
-    0,
-    dt,
-    6,
-  );
+  ruota('leftLowerArm', 0.06 + braccioEnfasi * (0.1 + 0.1 * Math.max(0, onde(tempo * 1.3, 1.2))) + (po('leftLowerArm').x || 0), 0, 0, dt, 6);
+  ruota('rightLowerArm', 0.06 + braccioEnfasi * (0.1 + 0.1 * Math.max(0, onde(tempo * 1.3 + 1.1, 3.3))) + (po('rightLowerArm').x || 0), 0, 0, dt, 6);
+
+  // Espressioni morbide con inerzia.
+  const k = Math.min(1, dt * 4);
+  esprCorrenti.happy += (pose.espr.happy - esprCorrenti.happy) * k;
+  esprCorrenti.surprised += (pose.espr.surprised - esprCorrenti.surprised) * k;
+  esprCorrenti.relaxed += (pose.espr.relaxed - esprCorrenti.relaxed) * k;
+
+  let happyFinale = esprCorrenti.happy;
+  if (!statoVoce.attivo && orologio.elapsedTime < statoVoce.feliceFino) {
+    happyFinale = Math.max(happyFinale, 0.55);
+  }
+  espressione('happy', happyFinale);
+  espressione('surprised', esprCorrenti.surprised);
+  espressione('relaxed', esprCorrenti.relaxed);
 }
 
 renderer.setAnimationLoop(() => {
@@ -541,6 +617,73 @@ function scriviImpostazioni(valori) {
   } catch (_) {
     mostraStato('Impossibile salvare le impostazioni sul dispositivo.', 'errore');
   }
+}
+
+/* ── Aspetto (colori, accessori) ────────────────────────────────────── */
+
+function aspettoPredefinito() {
+  return { accento: '#8b7dff', avatar: '#ffffff', cappello: false, occhiali: false, rotazioneAuto: false };
+}
+
+function leggiAspetto() {
+  try {
+    const dati = JSON.parse(window.localStorage.getItem(CHIAVE_ASPETTO) || '{}');
+    return dati && typeof dati === 'object' ? Object.assign(aspettoPredefinito(), dati) : aspettoPredefinito();
+  } catch (_) {
+    return aspettoPredefinito();
+  }
+}
+
+function scriviAspetto(valori) {
+  try {
+    window.localStorage.setItem(CHIAVE_ASPETTO, JSON.stringify(valori));
+  } catch (_) {
+    mostraStato('Impossibile salvare l’aspetto sul dispositivo.', 'errore');
+  }
+}
+
+function scurisciColore(hex, fattore) {
+  const c = String(hex || '#000000').replace('#', '');
+  const r = Math.round(parseInt(c.slice(0, 2), 16) * fattore);
+  const g = Math.round(parseInt(c.slice(2, 4), 16) * fattore);
+  const b = Math.round(parseInt(c.slice(4, 6), 16) * fattore);
+  const toHex = (n) => n.toString(16).padStart(2, '0');
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
+function applicaAccento(hex) {
+  const colore = hex || '#8b7dff';
+  document.documentElement.style.setProperty('--accento', colore);
+  document.documentElement.style.setProperty('--accento-scuro', scurisciColore(colore, 0.78));
+}
+
+function applicaTintAvatar(hex) {
+  if (!vrm) return;
+  const tint = new THREE.Color(hex || '#ffffff');
+  vrm.scene.traverse((obj) => {
+    if (!obj.isMesh) return;
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    mats.forEach((m) => {
+      if (!m || !m.color) return;
+      if (!m.userData.baseColor) m.userData.baseColor = m.color.clone();
+      m.color.copy(m.userData.baseColor).multiply(tint);
+    });
+  });
+}
+
+function applicaAccessori(aspetto) {
+  if (!vrm || !vrm.scene.userData || !vrm.scene.userData.accessori) return;
+  const acc = vrm.scene.userData.accessori;
+  if (acc.cappello) acc.cappello.visible = !!aspetto.cappello;
+  if (acc.occhiali) acc.occhiali.visible = !!aspetto.occhiali;
+}
+
+function applicaAspetto(aspetto) {
+  const a = Object.assign(aspettoPredefinito(), aspetto || {});
+  applicaAccento(a.accento);
+  applicaTintAvatar(a.avatar);
+  applicaAccessori(a);
+  controlli.autoRotate = !!a.rotazioneAuto;
 }
 
 /* ── Avatar personale (IndexedDB) ───────────────────────────────────── */
@@ -715,7 +858,7 @@ pulsanteDemo.addEventListener('click', () => {
   parla(CONFIG.fraseDemo);
 });
 
-/* ── Microfono (riconoscimento vocale del browser) ──────────────────── */
+/* ── Microfono ──────────────────────────────────────────────────────── */
 
 const Riconoscimento = window.SpeechRecognition || window.webkitSpeechRecognition;
 
@@ -730,16 +873,19 @@ if (Riconoscimento) {
 
   riconoscimento.onstart = () => {
     inAscolto = true;
+    microfonoInAscolto = true;
     pulsanteMicrofono.classList.add('attivo');
     mostraStato('Ti ascolto…');
   };
   riconoscimento.onend = () => {
     inAscolto = false;
+    microfonoInAscolto = false;
     pulsanteMicrofono.classList.remove('attivo');
     if (areaStato.textContent === 'Ti ascolto…') mostraStato('');
   };
   riconoscimento.onerror = (evento) => {
     inAscolto = false;
+    microfonoInAscolto = false;
     pulsanteMicrofono.classList.remove('attivo');
     const messaggio =
       evento.error === 'not-allowed'
@@ -804,6 +950,13 @@ function controllaImpostazioni() {
   const salvate = leggiImpostazioni();
   campoServer.value = salvate.server || '';
   campoChiave.value = salvate.chiave || '';
+
+  const aspetto = leggiAspetto();
+  if (campoColoreAccento) campoColoreAccento.value = aspetto.accento;
+  if (campoColoreAvatar) campoColoreAvatar.value = aspetto.avatar;
+  if (campoAccCappello) campoAccCappello.checked = !!aspetto.cappello;
+  if (campoAccOcchiali) campoAccOcchiali.checked = !!aspetto.occhiali;
+  if (campoRotazioneAuto) campoRotazioneAuto.checked = !!aspetto.rotazioneAuto;
 }
 
 function apriImpostazioni() {
@@ -823,6 +976,17 @@ document.getElementById('modulo-impostazioni').addEventListener('submit', (event
   };
   scriviImpostazioni(impostazioniNokk);
   storico = [];
+
+  const aspetto = {
+    accento: campoColoreAccento ? campoColoreAccento.value : '#8b7dff',
+    avatar: campoColoreAvatar ? campoColoreAvatar.value : '#ffffff',
+    cappello: campoAccCappello ? campoAccCappello.checked : false,
+    occhiali: campoAccOcchiali ? campoAccOcchiali.checked : false,
+    rotazioneAuto: campoRotazioneAuto ? campoRotazioneAuto.checked : false,
+  };
+  scriviAspetto(aspetto);
+  applicaAspetto(aspetto);
+
   mostraStato('Impostazioni salvate.');
   if (typeof impostazioni.close === 'function') impostazioni.close();
 });
@@ -832,7 +996,6 @@ campoFileVrm.addEventListener('change', async () => {
   if (!file) return;
   notaVrm.textContent = `Controllo ${file.name}…`;
   try {
-    // Un VRM è un file glTF binario: i primi 4 byte sono "glTF".
     const intestazione = new Uint8Array(await file.slice(0, 4).arrayBuffer());
     const firma = String.fromCharCode(...intestazione);
     if (firma !== 'glTF') {
@@ -844,6 +1007,8 @@ campoFileVrm.addEventListener('change', async () => {
     if (urlAvatarLocale) URL.revokeObjectURL(urlAvatarLocale);
     urlAvatarLocale = URL.createObjectURL(blob);
     await caricaAvatar(urlAvatarLocale);
+    applicaAspetto(leggiAspetto());
+    finoSaluto = orologio.elapsedTime + 2.2;
     notaVrm.textContent = `Avatar personale: ${file.name}`;
     mostraStato('Avatar caricato e salvato sul dispositivo.');
   } catch (errore) {
@@ -869,6 +1034,8 @@ pulsanteRimuoviVrm.addEventListener('click', async () => {
   mostraStato('Avatar predefinito ripristinato.');
   try {
     await caricaAvatar(CONFIG.avatar);
+    applicaAspetto(leggiAspetto());
+    finoSaluto = orologio.elapsedTime + 2.2;
   } catch (errore) {
     console.warn('[NOKK] Avatar predefinito non caricato:', errore);
   }
@@ -892,6 +1059,8 @@ async function avvia() {
     notaVrm.textContent = 'Avatar personale salvato su questo dispositivo.';
     try {
       await caricaAvatar(urlAvatarLocale);
+      applicaAspetto(leggiAspetto());
+      finoSaluto = orologio.elapsedTime + 2.2;
       mostraStato('');
       return;
     } catch (errore) {
@@ -901,11 +1070,16 @@ async function avvia() {
 
   try {
     await caricaAvatar(CONFIG.avatar);
+    applicaAspetto(leggiAspetto());
+    finoSaluto = orologio.elapsedTime + 2.2;
     mostraStato('');
   } catch (errore) {
     console.error('[NOKK] Avatar non caricato:', errore);
     mostraStato('Avatar non caricato. Controlla il file nel campo "avatar" di js/config.js.', 'errore');
   }
 }
+
+// Applica il colore accento salvato anche prima del caricamento dell'avatar.
+applicaAccento(leggiAspetto().accento);
 
 avvia();

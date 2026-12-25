@@ -24,9 +24,13 @@ Pages così com'è.
 - **Fai parlare NOKK**: frase di prova, per vedere il lipsync anche senza server.
 - Avatar personale: carica un tuo `.vrm` dalle impostazioni. Resta salvato sul
   dispositivo (IndexedDB).
+- Aspetto personalizzabile: colore accento dell’interfaccia, tinta dell’avatar,
+  accessori (cappello, occhiali) e rotazione automatica, salvati in locale.
 - Fondale nero (predefinito) e animazioni: respiro, testa, braccia e gesti
-  mentre parla, oltre a bocca, sguardo ed espressioni. I movimenti hanno inerzia
-  e non si ripetono uguali; gli occhi seguono la telecamera.
+  mentre parla, oltre a bocca, sguardo ed espressioni. Poses morbide per saluto,
+  pensiero, ascolto e parola, con transizioni fluide anche su modelli esterni.
+  I movimenti hanno inerzia e non si ripetono uguali; gli occhi seguono la
+  telecamera.
 - Responsive: cellulare e desktop.
 
 ## Avvio locale
